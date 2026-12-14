@@ -1,10 +1,10 @@
 """Runtime configuration validated at startup via Pydantic BaseSettings."""
 
-# from functools import lru_cache
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -60,3 +60,36 @@ class Settings(BaseSettings):
         le=300.0,
         alias="REQUEST_TIMEOUT_SECONDS",
     )
+
+    @field_validator("openai_api_key")
+    @classmethod
+    def validate_openai_api_key(cls, value: SecretStr) -> SecretStr:
+        """Ensure a non-empty OpenAI API key is provided at startup."""
+        secret_value = value.get_secret_value().strip()
+        if not secret_value:
+            raise ValueError("OPENAI_API_KEY must not be empty.")
+        return value
+
+    @field_validator("slack_webhook_url", "n8n_webhook_url")
+    @classmethod
+    def validate_http_webhook_url(cls, value: str) -> str:
+        """Ensure configured webhook URLs use an explicit HTTP or HTTPS scheme."""
+        cleaned = value.strip()
+        if not cleaned.startswith(("https://", "http://")):
+            raise ValueError(f"Webhook URL must start with http:// or https://, got '{cleaned}'.")
+        return cleaned
+
+    @field_validator("chroma_collection_name")
+    @classmethod
+    def validate_collection_name(cls, value: str) -> str:
+        """Ensure Chroma collection name is non-empty without whitespace."""
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("CHROMA_COLLECTION_NAME must not be empty.")
+        return cleaned
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return a cached Settings instance validated once per process."""
+    return Settings()
