@@ -3,12 +3,9 @@
 import json
 import logging
 from datetime import UTC, datetime
-
-# from logging.handlers import RotatingFileHandler
-# from pathlib import Path
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from typing import Any
-
-# from config.settings import get_settings
 
 _CONFIGURED_ROOTS: set[str] = set()
 
@@ -35,3 +32,24 @@ class JsonLogFormatter(logging.Formatter):
             payload["exception"] = self.formatException(record.exc_info)
 
         return json.dumps(payload, default=str)
+
+
+def _build_rotating_file_handler(
+    log_file_path: Path,
+    max_bytes: int,
+    backup_count: int,
+    formatter: JsonLogFormatter,
+) -> RotatingFileHandler | None:
+    """Create a RotatingFileHandler, failing safely if the filesystem is read-only."""
+    try:
+        log_file_path.parent.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(
+            filename=log_file_path,
+            maxBytes=max_bytes,
+            backupCount=backup_count,
+            encoding="utf-8",
+        )
+        handler.setFormatter(formatter)
+        return handler
+    except OSError:
+        return None
